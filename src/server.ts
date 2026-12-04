@@ -231,7 +231,10 @@ export function createApp(options: AppOptions = {}) {
         [];
       for (const e of session.events) {
         const content =
-          typeof e.data?.content === "string" ? e.data.content.trim() : "";
+          (e.type === "user.message" || e.type === "assistant.message") &&
+          typeof e.data.content === "string"
+            ? e.data.content.trim()
+            : "";
         if (!content) continue;
         if (e.type === "user.message") messages.push({ role: "user", content });
         else if (e.type === "assistant.message")
