@@ -9,6 +9,7 @@ import {
   getRepoScore,
   getVSCodeScore,
   type AnalyticsSourceFilter,
+  type SessionEvent,
 } from "./sessions";
 import { clearCache } from "./cache";
 import { SearchIndex } from "./search";
@@ -25,6 +26,11 @@ import {
   getBookmarkMap,
   listAllTags,
 } from "./bookmarks";
+
+type SessionMessageData = Extract<
+  SessionEvent,
+  { type: "user.message" | "assistant.message" }
+>["data"];
 
 export interface AppOptions {
   // The host the server binds to. Used to build the allowed-Host list so a
@@ -231,9 +237,8 @@ export function createApp(options: AppOptions = {}) {
         [];
       for (const e of session.events) {
         const content =
-          (e.type === "user.message" || e.type === "assistant.message") &&
-          typeof e.data.content === "string"
-            ? e.data.content.trim()
+          typeof (e.data as SessionMessageData)?.content === "string"
+            ? ((e.data as SessionMessageData).content as string).trim()
             : "";
         if (!content) continue;
         if (e.type === "user.message") messages.push({ role: "user", content });
