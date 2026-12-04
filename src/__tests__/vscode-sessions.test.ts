@@ -100,7 +100,7 @@ describe("requestsToEvents", () => {
 
     expect(events).toHaveLength(2);
     expect(events[0].type).toBe("user.message");
-    expect(events[0].data.content).toBe("Hello");
+    expect((events[0].data as { content?: string }).content).toBe("Hello");
     expect(events[0].id).toBe("r1");
     expect(events[1].type).toBe("assistant.turn_start");
   });

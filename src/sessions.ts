@@ -35,12 +35,107 @@ export interface SessionMeta {
   title?: string;
 }
 
-export interface SessionEvent {
-  type: string;
+/** Data fields used for a session start event. */
+export interface SessionStartData {
+  copilotVersion?: string;
+}
+
+/** Data fields used for a user message event. */
+export interface UserMessageData {
+  content?: string;
+  transformedContent?: string;
+}
+
+/** Data fields used for an assistant message event. */
+export interface AssistantMessageData {
+  content?: string;
+  model?: string;
+}
+
+/** Data fields used for an assistant thinking event. */
+export interface AssistantThinkingData {
+  content?: string;
+}
+
+/** No data fields are read for an assistant turn start event. */
+export interface AssistantTurnStartData {
+  readonly [key: string]: never;
+}
+
+/** Data fields used for a tool execution start event. */
+export interface ToolExecutionStartData {
+  tool?: string;
+  toolName?: string;
+  input?: unknown;
+}
+
+/** Data fields used for a tool execution complete event. */
+export interface ToolExecutionCompleteData {
+  tool?: string;
+  toolName?: string;
+  success?: boolean;
+}
+
+/** Data fields used for a session info event. */
+export interface SessionInfoData {
+  infoType?: string;
+  message?: string;
+}
+
+/** Data fields used for a session model change event. */
+export interface SessionModelChangeData {
+  newModel?: string;
+}
+
+/** Data fields used for a session error event. */
+export interface SessionErrorData {
+  errorType?: string;
+  message?: string;
+}
+
+/** Data fields used for an abort event. */
+export interface AbortData {
+  reason?: string;
+}
+
+interface SessionEventBase {
   id: string;
   timestamp: string;
-  data: Record<string, any>;
 }
+
+/**
+ * A session event with data typed by its event type.
+ */
+export type SessionEvent =
+  | (SessionEventBase & { type: "session.start"; data: SessionStartData })
+  | (SessionEventBase & { type: "user.message"; data: UserMessageData })
+  | (SessionEventBase & {
+      type: "assistant.message";
+      data: AssistantMessageData;
+    })
+  | (SessionEventBase & {
+      type: "assistant.thinking";
+      data: AssistantThinkingData;
+    })
+  | (SessionEventBase & {
+      type: "assistant.turn_start";
+      data: AssistantTurnStartData;
+    })
+  | (SessionEventBase & {
+      type: "tool.execution_start";
+      data: ToolExecutionStartData;
+    })
+  | (SessionEventBase & {
+      type: "tool.execution_complete";
+      data: ToolExecutionCompleteData;
+    })
+  | (SessionEventBase & { type: "session.info"; data: SessionInfoData })
+  | (SessionEventBase & {
+      type: "session.model_change";
+      data: SessionModelChangeData;
+    })
+  | (SessionEventBase & { type: "session.error"; data: SessionErrorData })
+  | (SessionEventBase & { type: "abort"; data: AbortData });
 
 export interface SessionDetail extends SessionMeta {
   events: SessionEvent[];
@@ -111,7 +206,7 @@ function detectStatus(sessionDir: string, _updatedAt: string): SessionStatus {
     // Check last few lines for abort signals
     for (const line of lines.slice(-5)) {
       try {
-        const event = JSON.parse(line);
+        const event = JSON.parse(line) as SessionEvent;
         if (event.type === "abort") {
           return event.data?.reason === "user initiated"
             ? "completed"
@@ -241,7 +336,7 @@ export function getSession(sessionId: string): SessionDetail | null {
       for (const line of lines) {
         if (!line.trim()) continue;
         try {
-          events.push(JSON.parse(line));
+          events.push(JSON.parse(line) as SessionEvent);
         } catch {
           // skip malformed lines
         }
@@ -397,7 +492,7 @@ function _computeAnalytics(
         for (const line of content.split("\n")) {
           if (!line.trim()) continue;
           try {
-            const event = JSON.parse(line);
+            const event = JSON.parse(line) as SessionEvent;
 
             // Collect timestamps for active duration
             if (event.timestamp) {
@@ -642,7 +737,7 @@ function collectRepoData(
       for (const line of content.split("\n")) {
         if (!line.trim()) continue;
         try {
-          const event = JSON.parse(line);
+          const event = JSON.parse(line) as SessionEvent;
           if (event.timestamp) {
             const t = new Date(event.timestamp).getTime();
             if (t > 0) timestamps.push(t);
