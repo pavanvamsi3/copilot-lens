@@ -206,7 +206,7 @@ function detectStatus(sessionDir: string, _updatedAt: string): SessionStatus {
     // Check last few lines for abort signals
     for (const line of lines.slice(-5)) {
       try {
-        const event = JSON.parse(line);
+        const event = JSON.parse(line) as SessionEvent;
         if (event.type === "abort") {
           return event.data?.reason === "user initiated"
             ? "completed"
@@ -336,7 +336,7 @@ export function getSession(sessionId: string): SessionDetail | null {
       for (const line of lines) {
         if (!line.trim()) continue;
         try {
-          events.push(JSON.parse(line));
+          events.push(JSON.parse(line) as SessionEvent);
         } catch {
           // skip malformed lines
         }
@@ -492,7 +492,7 @@ function _computeAnalytics(
         for (const line of content.split("\n")) {
           if (!line.trim()) continue;
           try {
-            const event = JSON.parse(line);
+            const event = JSON.parse(line) as SessionEvent;
 
             // Collect timestamps for active duration
             if (event.timestamp) {
@@ -737,7 +737,7 @@ function collectRepoData(
       for (const line of content.split("\n")) {
         if (!line.trim()) continue;
         try {
-          const event = JSON.parse(line);
+          const event = JSON.parse(line) as SessionEvent;
           if (event.timestamp) {
             const t = new Date(event.timestamp).getTime();
             if (t > 0) timestamps.push(t);
