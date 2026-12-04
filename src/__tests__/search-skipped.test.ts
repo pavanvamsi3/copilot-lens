@@ -62,7 +62,9 @@ describe("skipped search sessions", () => {
       if (id === "missing") return null;
       if (id === "throws") throw new Error("private error text");
       const result = detail(metas.find((meta) => meta.id === id)!);
-      if (id === "bad-event") result.events[0].data.content = 42;
+      if (id === "bad-event") {
+        (result.events[0].data as { content?: unknown }).content = 42;
+      }
       return result;
     });
     const index = new SearchIndex();
