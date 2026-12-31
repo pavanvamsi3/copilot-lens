@@ -51,6 +51,39 @@ header {
   backdrop-filter: blur(8px);
 }
 
+header:has(.api-error) {
+  flex-wrap: wrap;
+}
+
+.api-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex: 0 0 100%;
+  margin-top: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--danger);
+  border-radius: var(--radius);
+  background: var(--bg);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.api-error button {
+  padding: 6px 10px;
+  background: var(--surface2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.api-error button:hover,
+.api-error button:focus-visible {
+  border-color: var(--accent);
+}
+
 .logo {
   font-size: 1.3rem;
   font-weight: 700;

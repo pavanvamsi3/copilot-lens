@@ -50,6 +50,32 @@ const paneClose = document.getElementById("paneClose");
 const refreshBtn = document.getElementById("refreshBtn");
 const statsCards = document.getElementById("statsCards");
 
+// Keep one visible alert when a refresh starts several requests at once.
+function showError(message) {
+  let banner = document.getElementById("apiError");
+  if (!banner) {
+    banner = document.createElement("div");
+    banner.id = "apiError";
+    banner.className = "api-error";
+    const text = document.createElement("span");
+    text.setAttribute("role", "alert");
+    const dismiss = document.createElement("button");
+    dismiss.type = "button";
+    dismiss.textContent = "Dismiss";
+    dismiss.addEventListener("click", () => banner.remove());
+    banner.append(text, dismiss);
+    document.querySelector("header").append(banner);
+  }
+  banner.querySelector("span").textContent =
+    `${message} Check that copilot-lens is running and try again.`;
+}
+
+async function fetchJson(url) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`Server returned HTTP ${response.status}`);
+  return response.json();
+}
+
 // Navigation
 const VALID_PAGES = new Set([
   "home",
@@ -328,7 +354,9 @@ function renderSessions() {
   sessionList.querySelectorAll(".star-btn").forEach((btn) => {
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
-      toggleBookmark(btn.dataset.id);
+      toggleBookmark(btn.dataset.id).catch(() =>
+        showError("Could not update the bookmark.")
+      );
     });
   });
 }
@@ -354,10 +382,10 @@ async function openDetail(id, source) {
   detailPane.classList.add("open");
 
   try {
-    const res = await fetch(`/api/sessions/${id}`);
-    const session = await res.json();
+    const session = await fetchJson(`/api/sessions/${id}`);
     renderDetail(session);
   } catch (err) {
+    showError("Could not load the session.");
     detailContent.innerHTML = `<div class="error-message">Failed to load session: ${escapeHtml(err.message)}</div>`;
   }
 }
@@ -551,10 +579,10 @@ async function loadAnalytics() {
     </div>`
   ).join("");
   try {
-    const res = await fetch(`/api/analytics?source=${analyticsSource}`);
-    analytics = await res.json();
+    analytics = await fetchJson(`/api/analytics?source=${analyticsSource}`);
     renderAnalytics();
   } catch (err) {
+    showError("Could not load analytics.");
     statsCards.innerHTML = `<div class="error-message">Failed to load analytics</div>`;
   }
 }
@@ -909,16 +937,17 @@ function renderCharts() {
 
 async function loadBookmarks() {
   try {
-    const [bmRes, tagRes] = await Promise.all([
-      fetch("/api/bookmarks"),
-      fetch("/api/bookmarks/tags"),
+    const [bmList, tags] = await Promise.all([
+      fetchJson("/api/bookmarks"),
+      fetchJson("/api/bookmarks/tags"),
     ]);
-    const bmList = await bmRes.json();
-    allTags = await tagRes.json();
+    allTags = tags;
     bookmarks = {};
     for (const b of bmList) bookmarks[b.sessionId] = b;
     renderBookmarkFilterBar();
-  } catch {}
+  } catch {
+    showError("Could not load bookmarks.");
+  }
 }
 
 function renderBookmarkFilterBar() {
@@ -1040,7 +1069,11 @@ function buildBookmarkSection(sessionId) {
 function attachBookmarkSectionListeners(sessionId) {
   const starBtn = document.getElementById("detailStarBtn");
   if (starBtn) {
-    starBtn.addEventListener("click", () => toggleBookmark(sessionId));
+    starBtn.addEventListener("click", () =>
+      toggleBookmark(sessionId).catch(() =>
+        showError("Could not update the bookmark.")
+      )
+    );
   }
 
   const saveBtn = document.getElementById("bmSaveBtn");
@@ -1085,7 +1118,14 @@ function attachBookmarkSectionListeners(sessionId) {
     const note = document.getElementById("bmNote").value;
     saveBtn.textContent = "Saving…";
     saveBtn.disabled = true;
-    await saveBookmarkDetail(sessionId, currentTags, note);
+    try {
+      await saveBookmarkDetail(sessionId, currentTags, note);
+    } catch {
+      showError("Could not save the bookmark.");
+      saveBtn.textContent = "Save";
+      saveBtn.disabled = false;
+      return;
+    }
     saveBtn.textContent = "Saved ✓";
     setTimeout(() => {
       saveBtn.textContent = "Save";
@@ -1108,11 +1148,10 @@ async function loadSessions() {
   ).join("");
 
   try {
-    const [sessRes] = await Promise.all([
-      fetch("/api/sessions"),
+    [sessions] = await Promise.all([
+      fetchJson("/api/sessions"),
       loadBookmarks(),
     ]);
-    sessions = await sessRes.json();
     // Merge bookmark flags already present in session list response
     for (const s of sessions) {
       if (s.bookmarked && !bookmarks[s.id]) {
@@ -1127,6 +1166,7 @@ async function loadSessions() {
     updateDirFilter();
     renderSessions();
   } catch (err) {
+    showError("Could not load sessions.");
     sessionList.innerHTML = `<div class="error-message">Failed to load sessions: ${escapeHtml(err.message)}</div>`;
   }
 }
@@ -1156,6 +1196,7 @@ async function exportAllSessions() {
       setTimeout(() => URL.revokeObjectURL(url), 0);
     }
   } catch (error) {
+    showError("Could not export sessions.");
     status.textContent = `Export failed: ${error.message}`;
     status.hidden = false;
   } finally {
@@ -1241,8 +1282,11 @@ refreshBtn.addEventListener("click", async () => {
   refreshBtn.classList.add("spinning");
   // Clear server-side cache before reloading
   try {
-    await fetch("/api/cache/clear", { method: "POST" });
-  } catch {}
+    const res = await fetch("/api/cache/clear", { method: "POST" });
+    if (!res.ok) throw new Error(`Server returned HTTP ${res.status}`);
+  } catch {
+    showError("Could not refresh the cache.");
+  }
   loadSessions();
   if (document.getElementById("analyticsPage").classList.contains("active")) {
     loadAnalytics();
@@ -1296,8 +1340,7 @@ async function loadInsights() {
       <div class="skeleton-line" style="width:50%"></div>
     </div>`;
   try {
-    const res = await fetch("/api/insights/repos");
-    insightsRepos = await res.json();
+    insightsRepos = await fetchJson("/api/insights/repos");
     renderRepoSelector();
     if (insightsRepos.length > 0) {
       const selected =
@@ -1307,6 +1350,7 @@ async function loadInsights() {
       renderInsightsScore(selected);
     }
   } catch (err) {
+    showError("Could not load insights.");
     insightsContent.innerHTML = `<div class="error-message">Failed to load insights: ${escapeHtml(err.message)}</div>`;
   }
 }
@@ -1424,6 +1468,7 @@ async function runSearch(q) {
     renderSearchResults(page.results, page.totalMatches);
   } catch (err) {
     isSearchActive = true;
+    showError("Could not search sessions.");
     sessionCount.textContent = "Search failed";
     sessionList.innerHTML = `<div class="error-message">Search failed: ${escapeHtml(err.message)}</div>`;
   } finally {
@@ -1623,12 +1668,12 @@ async function loadTokens() {
     ${Array.from({ length: 6 }, () => `<div class="stat-card"><div class="stat-value">…</div><div class="stat-label">Loading</div></div>`).join("")}
   `;
   try {
-    const res = await fetch(
+    tokenData = await fetchJson(
       `/api/token-usage?source=${encodeURIComponent(tokenSource)}`
     );
-    tokenData = await res.json();
     renderTokens();
   } catch (err) {
+    showError("Could not load token usage.");
     cards.innerHTML = `<div class="error-message">Failed to load token usage: ${escapeHtml(err.message)}</div>`;
   }
 }
