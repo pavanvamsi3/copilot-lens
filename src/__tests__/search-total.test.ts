@@ -162,7 +162,9 @@ describe("search total matches", () => {
       const sessionList = { innerHTML: "", querySelectorAll: () => [] };
       const classList = { add: vi.fn(), remove: vi.fn() };
       const calls: string[] = [];
+      const showError = vi.fn();
       await runInNewContext(`${code}\nrunSearch("needle")`, {
+        showError,
         sessionCount,
         sessionList,
         searchInput: { value: "needle" },
@@ -180,6 +182,7 @@ describe("search total matches", () => {
       expect(new URL(calls[0], baseUrl).searchParams.get("includeTotal")).toBe(
         "true"
       );
+      expect(showError).toHaveBeenCalledTimes(fails ? 1 : 0);
       if (fails) {
         expect(sessionList.innerHTML).toContain(
           "Search failed: fixture request failure"

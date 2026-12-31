@@ -13,15 +13,17 @@ const ast = ts.createSourceFile(
   true,
   ts.ScriptKind.JS
 );
-const handlers = ast.statements
-  .filter(
-    (s): s is ts.FunctionDeclaration =>
-      ts.isFunctionDeclaration(s) &&
-      !!s.name &&
-      ["toggleBookmark", "saveBookmarkDetail"].includes(s.name.text)
-  )
-  .map((s) => s.getText(ast))
-  .join("\n");
+function loadHandlers(names: string[]) {
+  return ast.statements
+    .filter(
+      (s): s is ts.FunctionDeclaration =>
+        ts.isFunctionDeclaration(s) && !!s.name && names.includes(s.name.text)
+    )
+    .map((s) => s.getText(ast))
+    .join("\n");
+}
+const handlers = loadHandlers(["toggleBookmark", "saveBookmarkDetail"]);
+
 function harness(selected: string | null, existing = false, ok = true) {
   const state = {
     bookmarks: (existing
@@ -92,4 +94,34 @@ describe("bookmark UI regressions", () => {
     ).toBe(before);
     expect(h.state.loadBookmarks).not.toHaveBeenCalled();
   });
+});
+
+describe("bookmark loading failures", () => {
+  it.each(["network", "HTTP", "invalid JSON"])(
+    "shows a banner and keeps current bookmarks on %s failure",
+    async (failure) => {
+      const showError = vi.fn();
+      const initial = { s1: { note: "keep" } };
+      const context = vm.createContext({
+        bookmarks: initial,
+        allTags: ["original"],
+        showError,
+        fetch: async (url: string) => {
+          if (url.endsWith("/tags")) {
+            if (failure === "network") throw new Error("offline");
+            if (failure === "HTTP") return new Response("[]", { status: 503 });
+            return new Response("invalid");
+          }
+          return new Response("[]");
+        },
+        renderBookmarkFilterBar: vi.fn(),
+      });
+      vm.runInContext(loadHandlers(["fetchJson", "loadBookmarks"]), context);
+      await vm.runInContext("loadBookmarks()", context);
+      expect(showError).toHaveBeenCalledTimes(1);
+      expect(context.bookmarks).toBe(initial);
+      expect(context.allTags).toEqual(["original"]);
+      expect(context.renderBookmarkFilterBar).not.toHaveBeenCalled();
+    }
+  );
 });
